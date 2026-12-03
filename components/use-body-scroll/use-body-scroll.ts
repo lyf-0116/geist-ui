@@ -5,6 +5,11 @@ export type ElementStackItem = {
   paddingRight: string
 }
 
+type ElementStackRecord = ElementStackItem & {
+  count: number
+  timer?: number
+}
+
 export type BodyScrollOptions = {
   scrollLayer?: boolean
   delayReset?: number
@@ -15,7 +20,7 @@ const defaultOptions: BodyScrollOptions = {
   delayReset: 0,
 }
 
-const elementStack = new Map<HTMLElement, ElementStackItem>()
+const elementStack = new Map<HTMLElement, ElementStackRecord>()
 
 const getOwnerPaddingRight = (element: Element): number => {
   const owner = element?.ownerDocument || document
@@ -26,6 +31,51 @@ const getOwnerPaddingRight = (element: Element): number => {
 const getOwnerScrollbarWidth = (element: Element): number => {
   const doc = element?.ownerDocument || document
   return Math.abs(window.innerWidth - doc.documentElement.clientWidth)
+}
+
+const clearResetTimer = (record: ElementStackRecord) => {
+  if (record.timer === undefined) return
+  window.clearTimeout(record.timer)
+  record.timer = undefined
+}
+
+const resetOverflow = (element: HTMLElement) => {
+  const record = elementStack.get(element)
+  if (!record || record.count > 0) return
+  clearResetTimer(record)
+  element.style.overflow = record.overflow
+  element.style.paddingRight = record.paddingRight
+  elementStack.delete(element)
+}
+
+const acquireOverflow = (element: HTMLElement) => {
+  const record = elementStack.get(element)
+  if (record) {
+    clearResetTimer(record)
+    record.count += 1
+    return
+  }
+  const paddingRight = getOwnerPaddingRight(element)
+  const scrollbarWidth = getOwnerScrollbarWidth(element)
+  elementStack.set(element, {
+    overflow: element.style.overflow,
+    paddingRight: element.style.paddingRight,
+    count: 1,
+  })
+  element.style.overflow = 'hidden'
+  element.style.paddingRight = `${paddingRight + scrollbarWidth}px`
+}
+
+const releaseOverflow = (element: HTMLElement, delayReset: number = 0) => {
+  const record = elementStack.get(element)
+  if (!record || record.count <= 0) return
+  record.count -= 1
+  if (record.count > 0) return
+  if (delayReset > 0) {
+    record.timer = window.setTimeout(() => resetOverflow(element), delayReset)
+    return
+  }
+  resetOverflow(element)
 }
 
 const useBodyScroll = (
@@ -40,39 +90,36 @@ const useBodyScroll = (
     ...defaultOptions,
     ...(options || {}),
   }
+  const holderRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
-    if (!elRef || !elRef.current) return
-    const lastOverflow = elRef.current.style.overflow
+    const element = elRef && elRef.current
+    const holder = holderRef.current
+    if (holder && (!element || holder !== element)) {
+      releaseOverflow(holder, safeOptions.delayReset)
+      holderRef.current = null
+    }
+    if (!element) return
+
     if (hidden) {
-      if (elementStack.has(elRef.current)) return
-      const paddingRight = getOwnerPaddingRight(elRef.current)
-      const scrollbarWidth = getOwnerScrollbarWidth(elRef.current)
-      elementStack.set(elRef.current, {
-        overflow: lastOverflow,
-        paddingRight: elRef.current.style.paddingRight,
-      })
-      elRef.current.style.overflow = 'hidden'
-      elRef.current.style.paddingRight = `${paddingRight + scrollbarWidth}px`
+      if (holderRef.current === element) return
+      acquireOverflow(element)
+      holderRef.current = element
       return
     }
 
-    // reset element overflow
-    if (!elementStack.has(elRef.current)) return
-
-    const reset = (el: HTMLElement) => {
-      const store = elementStack.get(el) as ElementStackItem
-      if (!store) return
-      el.style.overflow = store.overflow
-      el.style.paddingRight = store.paddingRight
-      elementStack.delete(el)
-    }
-
-    const timer = window.setTimeout(() => {
-      reset(elRef.current!)
-      window.clearTimeout(timer)
-    }, safeOptions.delayReset)
+    if (holderRef.current !== element) return
+    releaseOverflow(element, safeOptions.delayReset)
+    holderRef.current = null
   }, [hidden, elRef])
+
+  useEffect(() => {
+    return () => {
+      if (!holderRef.current) return
+      releaseOverflow(holderRef.current, 0)
+      holderRef.current = null
+    }
+  }, [])
 
   return [hidden, setHidden]
 }

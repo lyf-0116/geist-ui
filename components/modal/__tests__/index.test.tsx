@@ -108,6 +108,25 @@ describe('Modal', () => {
     expect(closeHandler).toHaveBeenCalled()
   })
 
+  it('should call the latest onClose handler', async () => {
+    const firstHandler = jest.fn()
+    const latestHandler = jest.fn()
+    const wrapper = mount(
+      <Modal visible={true} onClose={firstHandler}>
+        <Modal.Title>Modal</Modal.Title>
+        <Modal.Action passive onClick={e => e.close()}>
+          Close
+        </Modal.Action>
+      </Modal>,
+    )
+    wrapper.setProps({ onClose: latestHandler })
+    wrapper.find('button').at(0).simulate('click', nativeEvent)
+    await updateWrapper(wrapper, 500)
+    expectModalIsClosed(wrapper)
+    expect(firstHandler).not.toHaveBeenCalled()
+    expect(latestHandler).toHaveBeenCalled()
+  })
+
   it('customization should be supported', () => {
     const wrapper = mount(
       <Modal visible={true} width="100px" wrapClassName="test-class">

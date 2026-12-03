@@ -69,6 +69,41 @@ describe('UseBodyScroll', () => {
     expect(el2.style.overflow).toEqual('')
   })
 
+  it('should keep overflow hidden until all holders release', async () => {
+    const ref = React.createRef<HTMLDivElement>()
+    ;(ref as any).current = document.createElement('div')
+    const el = ref.current as HTMLDivElement
+    const { result } = renderHook(() => useBodyScroll(ref, { delayReset: 300 }))
+    const { result: result2 } = renderHook(() => useBodyScroll(ref, { delayReset: 300 }))
+
+    act(() => result.current[1](true))
+    act(() => result2.current[1](true))
+    expect(el.style.overflow).toEqual('hidden')
+
+    act(() => result.current[1](false))
+    await sleep(350)
+    expect(el.style.overflow).toEqual('hidden')
+
+    act(() => result2.current[1](false))
+    await sleep(10)
+    expect(el.style.overflow).toEqual('hidden')
+    await sleep(300)
+    expect(el.style.overflow).not.toEqual('hidden')
+  })
+
+  it('should release overflow when unmounted', () => {
+    const ref = React.createRef<HTMLDivElement>()
+    ;(ref as any).current = document.createElement('div')
+    const el = ref.current as HTMLDivElement
+    const { result, unmount } = renderHook(() => useBodyScroll(ref))
+
+    act(() => result.current[1](true))
+    expect(el.style.overflow).toEqual('hidden')
+
+    unmount()
+    expect(el.style.overflow).not.toEqual('hidden')
+  })
+
   it('should work correctly with options', async () => {
     const ref = React.createRef<HTMLDivElement>()
     ;(ref as any).current = document.createElement('div')

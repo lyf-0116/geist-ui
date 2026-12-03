@@ -1,4 +1,4 @@
-import React, { MouseEvent, useEffect, useMemo, useState } from 'react'
+import React, { MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import usePortal from '../utils/use-portal'
 import ModalWrapper from './modal-wrapper'
@@ -53,8 +53,10 @@ const ModalComponent: React.FC<React.PropsWithChildren<ModalProps>> = ({
   const [visible, setVisible] = useState<boolean>(false)
   const [withoutActionsChildren, ActionsChildren] = pickChild(children, ModalAction)
   const hasActions = ActionsChildren && React.Children.count(ActionsChildren) > 0
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   const closeModal = () => {
-    onClose && onClose()
+    onCloseRef.current && onCloseRef.current()
     setVisible(false)
     setBodyHidden(false)
   }
