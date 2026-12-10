@@ -1,4 +1,4 @@
-import React, { PropsWithChildren, useEffect, useMemo, useState } from 'react'
+import React, { PropsWithChildren, useContext, useMemo } from 'react'
 import Themes from '../themes'
 import { GeistUIThemes } from '../themes/presets'
 import { ThemeContext } from '../use-theme/theme-context'
@@ -9,32 +9,46 @@ export interface Props {
   themes?: Array<GeistUIThemes>
 }
 
+const emptyThemes: Array<GeistUIThemes> = []
+
+const mergeThemes = (
+  parentThemes: Array<GeistUIThemes>,
+  nextThemes: Array<GeistUIThemes>,
+): Array<GeistUIThemes> => {
+  if (!nextThemes.length) return parentThemes
+
+  const themesByType = new Map<string, GeistUIThemes>()
+  for (const theme of parentThemes) {
+    themesByType.set(theme.type, theme)
+  }
+  for (const theme of nextThemes) {
+    if (!Themes.isAvailableThemeType(theme.type)) continue
+    themesByType.set(theme.type, theme)
+  }
+  return Array.from(themesByType.values())
+}
+
 const ThemeProvider: React.FC<PropsWithChildren<Props>> = ({
   children,
   themeType,
-  themes = [],
+  themes = emptyThemes,
 }) => {
-  const [allThemes, setAllThemes] = useState<AllThemesConfig>({
-    themes: Themes.getPresets(),
-  })
+  const parentAllThemes = useContext(AllThemesContext)
+  const parentTheme = useContext(ThemeContext)
+
+  const allThemes = useMemo<AllThemesConfig>(() => {
+    return {
+      themes: mergeThemes(parentAllThemes.themes, themes),
+    }
+  }, [parentAllThemes, themes])
 
   const currentTheme = useMemo<GeistUIThemes>(() => {
-    const theme = allThemes.themes.find(item => item.type === themeType)
+    const theme = themeType
+      ? allThemes.themes.find(item => item.type === themeType)
+      : undefined
     if (theme) return theme
-    return Themes.getPresetStaticTheme()
-  }, [allThemes, themeType])
-
-  useEffect(() => {
-    if (!themes?.length) return
-    setAllThemes(last => {
-      const safeThemes = themes.filter(item => Themes.isAvailableThemeType(item.type))
-      const nextThemes = Themes.getPresets().concat(safeThemes)
-      return {
-        ...last,
-        themes: nextThemes,
-      }
-    })
-  }, [themes])
+    return parentTheme
+  }, [allThemes, parentTheme, themeType])
 
   return (
     <AllThemesContext.Provider value={allThemes}>

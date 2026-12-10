@@ -7,31 +7,56 @@ export type GeistUserTheme = DeepPartial<GeistUIThemes> & { type: string }
 
 export const isObject = (target: unknown) => target && typeof target === 'object'
 
+const isPlainObject = (target: unknown): target is Record<string, unknown> => {
+  if (!isObject(target) || Array.isArray(target)) return false
+  const prototype = Object.getPrototypeOf(target)
+  return prototype === Object.prototype || prototype === null
+}
+
+const hasOwnProperty = (target: Record<string, unknown>, key: PropertyKey): boolean =>
+  Object.prototype.hasOwnProperty.call(target, key)
+
+const cloneValue = <T>(value: T): T => {
+  if (Array.isArray(value)) {
+    return value.map(item => cloneValue(item)) as unknown as T
+  }
+  if (isPlainObject(value)) {
+    const result: Record<string, unknown> = {}
+    for (const key of Object.keys(value)) {
+      result[key] = cloneValue(value[key])
+    }
+    return result as T
+  }
+  return value
+}
+
 export const deepDuplicable = <T extends Record<string, unknown>>(
   source: T,
   target: T,
 ): T => {
-  if (!isObject(target) || !isObject(source)) return source as T
+  if (!isPlainObject(target)) return cloneValue(source)
+  if (!isPlainObject(source)) return cloneValue(target)
 
-  const sourceKeys = Object.keys(source) as Array<keyof T>
-  let result = {} as any
-  for (const key of sourceKeys) {
+  const sourceKeys = Object.keys(source)
+  const targetKeys = Object.keys(target)
+  const keys = Array.from(new Set(sourceKeys.concat(targetKeys)))
+  const result: Record<string, unknown> = {}
+
+  for (const key of keys) {
     const sourceValue = source[key]
     const targetValue = target[key]
 
-    if (Array.isArray(sourceValue) && Array.isArray(targetValue)) {
-      result[key] = targetValue.concat(sourceValue)
-    } else if (isObject(sourceValue) && isObject(targetValue)) {
-      result[key] = deepDuplicable(sourceValue as Record<string, unknown>, {
-        ...(targetValue as Record<string, unknown>),
-      })
-    } else if (targetValue) {
-      result[key] = targetValue
-    } else {
-      result[key] = sourceValue
+    if (hasOwnProperty(target, key) && targetValue !== undefined) {
+      result[key] =
+        isPlainObject(sourceValue) && isPlainObject(targetValue)
+          ? deepDuplicable(sourceValue, targetValue)
+          : cloneValue(targetValue)
+    } else if (hasOwnProperty(source, key)) {
+      result[key] = cloneValue(sourceValue)
     }
   }
-  return result
+
+  return result as T
 }
 
 const getPresets = (): Array<GeistUIThemes> => {
